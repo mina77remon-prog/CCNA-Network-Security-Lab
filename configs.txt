@@ -1,0 +1,157 @@
+ ===== R5 (ISP) =====
+enable
+configure terminal
+hostname R5
+interface g0/1
+ ip address 203.0.113.1 255.255.255.0
+ no shutdown
+ exit
+ip dhcp excluded-address 203.0.113.1
+ip dhcp pool ISP
+ network 203.0.113.0 255.255.255.0
+ default-router 203.0.113.1
+ exit
+end
+copy running-config startup-config
+
+ ===== R1 (HQ Active) =====
+enable
+configure terminal
+hostname R1
+interface g0/1
+ ip address dhcp
+ ip nat outside
+ no shutdown
+ exit
+interface g0/0
+ ip address 192.168.1.2 255.255.255.0
+ standby 1 ip 192.168.1.1
+ standby 1 priority 150
+ standby 1 preempt
+ ip nat inside
+ no shutdown
+ exit
+interface s0/0/0
+ ip address 10.1.1.1 255.255.255.252
+ clock rate 64000
+ ip nat inside
+ no shutdown
+ exit
+router ospf 1
+ network 192.168.1.0 0.0.0.255 area 0
+ exit
+router eigrp 100
+ no auto-summary
+ network 10.1.1.0 0.0.0.3
+ exit
+ip route 192.168.4.0 255.255.255.0 192.168.1.3
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+ip access-list standard NAT_LIST
+ permit 192.168.0.0 0.0.255.255
+ exit
+ip nat inside source list NAT_LIST interface g0/1 overload
+end
+copy running-config startup-config
+
+ ===== R2 (HQ Standby) =====
+enable
+configure terminal
+hostname R2
+interface g0/0
+ ip address 192.168.1.3 255.255.255.0
+ standby 1 ip 192.168.1.1
+ no shutdown
+ exit
+interface g0/1
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+ exit
+interface s0/0/0
+ ip address 10.2.2.1 255.255.255.252
+ clock rate 64000
+ no shutdown
+ exit
+router ospf 1
+ network 192.168.1.0 0.0.0.255 area 0
+ network 192.168.20.0 0.0.0.255 area 0
+ passive-interface g0/1
+ exit
+router rip
+ version 2
+ no auto-summary
+ network 10.0.0.0
+ exit
+ip route 192.168.3.0 255.255.255.0 192.168.1.2
+ip route 0.0.0.0 0.0.0.0 192.168.1.2
+end
+copy running-config startup-config
+
+ ===== R3 (Finance) =====
+enable
+configure terminal
+hostname R3
+interface s0/0/0
+ ip address 10.1.1.2 255.255.255.252
+ no shutdown
+ exit
+interface g0/0
+ ip address 192.168.3.1 255.255.255.0
+ no shutdown
+ exit
+router eigrp 100
+ no auto-summary
+ network 10.1.1.0 0.0.0.3
+ network 192.168.3.0 0.0.0.255
+ passive-interface g0/0
+ exit
+ip route 0.0.0.0 0.0.0.0 10.1.1.1
+end
+copy running-config startup-config
+
+ ===== R4 (Sales) =====
+enable
+configure terminal
+hostname R4
+interface s0/0/0
+ ip address 10.2.2.2 255.255.255.252
+ no shutdown
+ exit
+interface g0/0
+ ip address 192.168.4.1 255.255.255.0
+ no shutdown
+ exit
+router rip
+ version 2
+ no auto-summary
+ network 10.0.0.0
+ network 192.168.4.0
+ passive-interface g0/0
+ exit
+ip route 0.0.0.0 0.0.0.0 10.2.2.1
+end
+copy running-config startup-config
+
+ ===== ACL 1 on R3 (apply after routing tests) =====
+enable
+configure terminal
+ip access-list extended PROTECT_FINANCE
+ deny ip 192.168.4.0 0.0.0.255 host 192.168.3.10
+ permit ip any any
+ exit
+interface g0/0
+ ip access-group PROTECT_FINANCE out
+end
+copy running-config startup-config
+
+! ===== ACL 2 on R2 (apply after routing tests) =====
+enable
+configure terminal
+ip access-list extended SERVER_LOCKDOWN
+ deny tcp host 192.168.3.10 host 192.168.20.100 eq 80
+ permit ip any any
+ exit
+interface g0/1
+ ip access-group SERVER_LOCKDOWN out
+end
+copy running-config startup-config
+
